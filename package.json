@@ -1,0 +1,9 @@
+{
+  "name": "webrtc-playback-check",
+  "version": "1.0.0",
+  "private": true,
+  "description": "An end-to-end browser integration test for direct WebRTC movie playback.",
+  "scripts": { "test": "node test.cjs" },
+  "engines": { "node": ">=22" },
+  "dependencies": { "playwright-core": "1.62.1" }
+}
