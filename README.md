@@ -22,3 +22,9 @@ The guest samples playback about every five seconds. A passing test reaches the 
 Use **Group playback integration** with a 15-minute synthetic clip to test two initial viewers and five later arrivals. The seven Chrome jobs open the same invitation. The third viewer waits 85 seconds before joining and each subsequent viewer waits another 65 seconds. Start playback when the first two are ready. Keep it running continuously and pause when all seven have watched together for several minutes. The host must allow late viewers to enter.
 
 Each job checks for new video and audio about every two seconds, collecting frame drops, receiver freezes, gaps between video callbacks, observed resolution and transport health. Window sizes can vary. A guest count of zero marks a transition between group sizes. A passing job requires all seven viewers to be present at least once and continuous audio and video progress at the sampling interval. Inspect the shorter freeze and frame metrics separately before judging smoothness. Retire the room and delete the secret after the run.
+
+## Full group screening
+
+The **Full group playback integration** workflow tests sustained playback of a 90-minute synthetic source. Dispatch a job per viewer number using the same temporary invitation. Each viewer waits up to 13 minutes for the host. Replace failed connections before playback. When all seven are ready, lock the room, clear the secret and start the video at the beginning. Allow it to finish naturally.
+
+The browser logs five-minute intervals and an end summary. The test checks for all seven seats, elapsed time and continued video, audio and connection activity. Review the separate browser freeze, waiting, frame gap and quality statistics for shorter disruptions even when a job passes. No recordings, caches or artifacts are uploaded.

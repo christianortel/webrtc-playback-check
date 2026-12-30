@@ -1,0 +1,30 @@
+name: Full group playback integration
+on:
+  workflow_dispatch:
+    inputs:
+      viewer:
+        description: Viewer number
+        type: choice
+        required: true
+        options: ['1','2','3','4','5','6','7']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install browser driver
+        run: npm ci --ignore-scripts --no-fund --no-audit
+      - name: Verify all seats through the end of a 90-minute movie
+        env:
+          TEST_INVITE: ${{ secrets.TEST_INVITE }}
+          TEST_VIEWER: ${{ inputs.viewer }}
+          JOIN_NOW: '1'
+          FULL_GROUP: '1'
+          EXPECT_DURATION: '5400'
+        run: npm test

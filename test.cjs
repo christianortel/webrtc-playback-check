@@ -6,6 +6,7 @@ const fs=require('node:fs')
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 const duration=Number(process.env.EXPECT_DURATION||5400)
 const viewer=Number(process.env.TEST_VIEWER||0)
+const fullGroup=process.env.FULL_GROUP==='1'
 let phase='configuration',browser,page
 function requireCheck(ok,name){ if(!ok){phase=name;throw Error('Check failed')} }
 async function sample(){
@@ -26,6 +27,7 @@ async function sample(){
       guests:document.querySelectorAll('#members .member:not(:first-child) .ready').length,
       recentGap:Math.round(window.recentGap||0),lost:0,packets:0,concealed:0,received:0
     }
+    if(window.playEvents)Object.assign(out,window.playEvents)
     window.recentGap=0
     if(!pc)return out
     const stats=await pc.getStats()
@@ -98,8 +100,26 @@ async function run(){
   const joinMs=Date.now()-(viewer?joined:start)
   console.log('Seat ready in ms',joinMs)
   phase='wait for host'
-  await page.waitForFunction(()=>document.querySelector('#pause').dataset.playing==='true',null,{timeout:viewer?120000:60000})
+  if(fullGroup){
+    requireCheck(viewer&&duration===5400,'screening configuration')
+    await page.evaluate(()=>{
+      window.playEvents={waits:0,stalled:0,interruptions:0,pauseEvents:0}
+      const v=document.querySelector('video')
+      let started=false
+      v.addEventListener('playing',()=>{started=true})
+      for(const [event,key] of [['waiting','waits'],['stalled','stalled'],['pause','pauseEvents']]){
+        v.addEventListener(event,()=>{if(started&&document.querySelector('#pause').dataset.playing==='true')window.playEvents[key]++})
+      }
+      const pc=window.testPeers.at(-1)
+      pc.addEventListener('connectionstatechange',()=>{
+        if(started&&['disconnected','failed'].includes(pc.connectionState))window.playEvents.interruptions++
+      })
+    })
+  }
+  await page.waitForFunction(()=>document.querySelector('#pause').dataset.playing==='true'||!document.querySelector('#entry').hidden,null,{timeout:fullGroup?780000:viewer?120000:60000})
+  requireCheck(await page.locator('#entry').isHidden(),'seat lost')
   const play=Date.now()
+  const before=fullGroup?await sample():null
   phase='first video frame'
   await page.waitForFunction(()=>document.querySelector('video').videoWidth>0)
   await page.evaluate(()=>{
@@ -129,6 +149,11 @@ async function run(){
   requireCheck(first.selected&&first.connected&&!first.relay&&first.src&&first.frames>0&&!first.muted,'direct video')
   requireCheck(first.audioBytes>0&&first.energy>0,'audible source')
   requireCheck(await page.locator('#file').evaluate(el=>!el.files.length),'empty file input')
+  if(fullGroup){
+    phase='full screening'
+    await require('./screening.cjs')({sample,before,first,viewer,joinMs,wait,play,requireCheck,blocked:()=>forbidden})
+    return
+  }
   if(viewer){
     phase='group playback'
     await require('./group.cjs')({sample,first,viewer,joinMs,wait,play,requireCheck,blocked:()=>forbidden})
