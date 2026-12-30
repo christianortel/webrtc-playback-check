@@ -5,6 +5,7 @@ const {chromium}=require('playwright-core')
 const fs=require('node:fs')
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 const duration=Number(process.env.EXPECT_DURATION||5400)
+const viewer=Number(process.env.TEST_VIEWER||0)
 let phase='configuration',browser,page
 function requireCheck(ok,name){ if(!ok){phase=name;throw Error('Check failed')} }
 async function sample(){
@@ -21,8 +22,11 @@ async function sample(){
       frames:0,videoBytes:0,audioBytes:0,energy:0,audioSeconds:0,freezes:0,freezeSeconds:0,
       total:v.getVideoPlaybackQuality().totalVideoFrames, dropped:v.getVideoPlaybackQuality().droppedVideoFrames,
       displayed:window.displayed||0,
-      maxFrameGap:Math.round(window.maxFrameGap||0)
+      maxFrameGap:Math.round(window.maxFrameGap||0),
+      guests:document.querySelectorAll('#members .member:not(:first-child) .ready').length,
+      recentGap:Math.round(window.recentGap||0),lost:0,packets:0,concealed:0,received:0
     }
+    window.recentGap=0
     if(!pc)return out
     const stats=await pc.getStats()
     for(const row of stats.values()){
@@ -35,11 +39,15 @@ async function sample(){
       if(row.type!=='inbound-rtp')continue
       if(row.kind==='video'){
         out.frames+=row.framesDecoded||0
+        out.lost+=row.packetsLost||0
+        out.packets+=row.packetsReceived||0
         out.videoBytes+=row.bytesReceived||0
         out.freezes+=row.freezeCount||0
         out.freezeSeconds+=Math.round((row.totalFreezesDuration||0)*100)/100
       }else if(row.kind==='audio'){
         out.audioBytes+=row.bytesReceived||0
+        out.concealed+=row.concealedSamples||0
+        out.received+=row.totalSamplesReceived||0
         out.energy+=Math.round((row.totalAudioEnergy||0)*1e5)/1e5
         out.audioSeconds+=Math.round(row.totalSamplesDuration||0)
       }
@@ -52,6 +60,7 @@ async function run(){
   delete process.env.TEST_INVITE
   requireCheck(invite.protocol==='https:'&&!invite.username&&!invite.password&&invite.hash&&!invite.search,'invite')
   requireCheck(Number.isFinite(duration)&&duration>=10&&duration<=5500,'duration')
+  requireCheck(Number.isInteger(viewer)&&viewer>=0&&viewer<=7,'viewer')
   phase='launch'
   browser=await chromium.launch({channel:process.env.TEST_BROWSER||'chrome',headless:true,
     args:['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']})
@@ -75,16 +84,20 @@ async function run(){
   phase='open invitation'
   const start=Date.now()
   await page.goto(invite.href,{waitUntil:'domcontentloaded'})
-  await page.fill('#nickname','External test')
+  await page.fill('#nickname',viewer?'Viewer '+viewer:'External test')
   requireCheck(!await page.isVisible('#fileSelect'),'guest needs a file')
+  // Late arrivals use the same invitation they opened before playback.
+  const delay=viewer>2?85000+(viewer-3)*65000:0
+  if(delay)await wait(delay)
+  const joined=Date.now()
   phase='join'
   await page.click('#takeSeat')
   phase='connect media'
   await page.locator('#entry').waitFor({state:'hidden',timeout:55000})
-  const joinMs=Date.now()-start
+  const joinMs=Date.now()-(viewer?joined:start)
   console.log('Seat ready in ms',joinMs)
   phase='wait for host'
-  await page.waitForFunction(()=>document.querySelector('#pause').dataset.playing==='true',null,{timeout:60000})
+  await page.waitForFunction(()=>document.querySelector('#pause').dataset.playing==='true',null,{timeout:viewer?120000:60000})
   const play=Date.now()
   phase='first video frame'
   await page.waitForFunction(()=>document.querySelector('video').videoWidth>0)
@@ -93,6 +106,7 @@ async function run(){
     let last=performance.now()
     function frame(now){
       window.displayed=(window.displayed||0)+1
+      window.recentGap=Math.max(window.recentGap||0,now-last)
       window.maxFrameGap=Math.max(window.maxFrameGap||0,now-last)
       last=now
       v.requestVideoFrameCallback(frame)
@@ -108,6 +122,11 @@ async function run(){
   requireCheck(first.selected&&first.connected&&!first.relay&&first.src&&first.frames>0&&!first.muted,'direct video')
   requireCheck(first.audioBytes>0&&first.energy>0,'audible source')
   requireCheck(await page.locator('#file').evaluate(el=>!el.files.length),'empty file input')
+  if(viewer){
+    phase='group playback'
+    await require('./group.cjs')({sample,first,viewer,joinMs,wait,play,requireCheck,blocked:()=>forbidden})
+    return
+  }
   await page.click('#react')
   await page.click('[aria-label="Popcorn"]')
   let last=first,stalls=0,silent=0,samples=0,dropouts=0,lastMinute=0

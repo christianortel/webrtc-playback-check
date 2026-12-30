@@ -16,3 +16,9 @@ For a local guest, install Node.js 22 or later and Chrome. Run `npm ci --ignore-
 ## Interpret the results
 
 The guest samples playback about every five seconds. A passing test reaches the natural end on one direct connection with advancing video and audio. The summary also reports individual frame drops, freezes and the longest time between frame callbacks. Brief glitches can occur between samples. Results apply to the tested browser, clip and network route.
+
+## Group playback integration
+
+Use **Group playback integration** with a 15-minute synthetic clip to test two initial viewers and five later arrivals. The seven Chrome jobs open the same invitation. The third viewer waits 85 seconds before joining and each subsequent viewer waits another 65 seconds. Start playback when the first two are ready. Keep it running continuously and pause when all seven have watched together for several minutes. The host must allow late viewers to enter.
+
+Each job checks for new video and audio about every two seconds, collecting frame drops, receiver freezes, gaps between video callbacks, observed resolution and transport health. Window sizes can vary. A guest count of zero marks a transition between group sizes. A passing job requires all seven viewers to be present at least once and continuous audio and video progress at the sampling interval. Inspect the shorter freeze and frame metrics separately before judging smoothness. Retire the room and delete the secret after the run.
