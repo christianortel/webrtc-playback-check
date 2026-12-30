@@ -88,7 +88,7 @@ async function run(){
   await page.fill('#nickname',viewer?'Viewer '+viewer:'External test')
   requireCheck(!await page.isVisible('#fileSelect'),'guest needs a file')
   // Late arrivals use the same invitation they opened before playback.
-  const delay=viewer>2?85000+(viewer-3)*65000:0
+  const delay=viewer>2&&!process.env.JOIN_NOW?85000+(viewer-3)*65000:0
   if(delay)await wait(delay)
   const joined=Date.now()
   phase='join'
