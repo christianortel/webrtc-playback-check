@@ -29,8 +29,9 @@ async function sample(){
     window.recentGap=0
     if(!pc)return out
     const stats=await pc.getStats()
+    const pair=[...stats.values()].find(r=>r.type==='transport'&&r.selectedCandidatePairId)?.selectedCandidatePairId
     for(const row of stats.values()){
-      if(row.type==='candidate-pair'&&row.nominated&&row.state==='succeeded'){
+      if(row.type==='candidate-pair'&&(pair?row.id===pair:row.nominated)&&row.state==='succeeded'){
         const candidates=[stats.get(row.localCandidateId),stats.get(row.remoteCandidateId)]
         out.selected=candidates.every(Boolean)
         out.relay=candidates.some(c=>c?.candidateType==='relay')
@@ -117,7 +118,13 @@ async function run(){
   await page.click('#audio')
   phase='media verification'
   await wait(1800)
-  const first=await sample()
+  let first=await sample()
+  // ICE can still be nominating a path after Chrome has decoded live frames.
+  // Wait for transport evidence and still require a verified direct link.
+  for(let i=0;i<24&&!first.selected&&first.connected&&!first.relay;i++){
+    await wait(250)
+    first=await sample()
+  }
   console.log('INITIAL',JSON.stringify(first))
   requireCheck(first.selected&&first.connected&&!first.relay&&first.src&&first.frames>0&&!first.muted,'direct video')
   requireCheck(first.audioBytes>0&&first.energy>0,'audible source')

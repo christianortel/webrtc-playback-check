@@ -3,7 +3,7 @@
 // numerical aggregates. Never log a URL, WebRTC description or address.
 const fs=require('node:fs')
 module.exports=async function group({sample,first,viewer,joinMs,wait,play,requireCheck,blocked}){
-  let prev=first, stamp=Date.now(), peak=0, checks=0, missing=0, silent=0, bad=0, row
+  let prev=first, stamp=Date.now(), peak=0, checks=0, missing=0, silent=0, bad=0, unknown=0, row
   const flush=()=>{
     if(!row)return
     console.log('WINDOW',JSON.stringify(row))
@@ -15,7 +15,7 @@ module.exports=async function group({sample,first,viewer,joinMs,wait,play,requir
     requireCheck(!s.closed&&s.src&&!blocked(),'source lost')
     if(!s.playing){
       flush()
-      const result={viewer,joinMs,checks,peak,missing,silent,bad,seconds:Math.round((stamp-play)/1000),
+      const result={viewer,joinMs,checks,peak,missing,silent,bad,unknown,seconds:Math.round((stamp-play)/1000),
         freezes:prev.freezes,maxGap:prev.maxFrameGap,connections:prev.connections}
       console.log('GROUP',JSON.stringify(result))
       if(process.env.GITHUB_STEP_SUMMARY){
@@ -29,7 +29,8 @@ module.exports=async function group({sample,first,viewer,joinMs,wait,play,requir
     }
     const gaps=Number(s.frames<=prev.frames||s.videoBytes<=prev.videoBytes||s.displayed<=prev.displayed)
     const silence=Number(s.audioBytes<=prev.audioBytes||s.energy<=prev.energy)
-    const offline=Number(!s.connected||!s.udp||s.relay||!s.selected||s.paused||s.muted)
+    const offline=Number(Boolean(!s.connected||s.selected&&!s.udp||s.relay||s.paused||s.muted))
+    if(!s.selected)unknown++
     const guests=s.guests===prev.guests?s.guests:0
     if(row&&row.guests!==guests)flush()
     if(!row)row={viewer,guests,start:prev.position,end:0,ms:0,n:0,stalls:0,silent:0,bad:0,
